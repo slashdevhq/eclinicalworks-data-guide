@@ -276,9 +276,8 @@ The example does. It works with any system that can export appointments, charges
 | If you need | Start here |
 |---|---|
 | Help picking a route and building on it | [eClinicalWorks data access](https://slashdev.io/eclinicalworks-data-access) |
-| To see which ads bring in patients | [eClinicalWorks marketing attribution](https://slashdev.io/eclinicalworks-marketing-attribution) |
-| Reports on a different EHR | [EHR integrations](https://slashdev.io/ehr-integrations) |
-| Private AI on your practice data | [HIPAA-compliant AI](https://slashdev.io/hipaa-compliant-ai) |
+| To see which ads bring in patients | [Which marketing brings in patients](https://slashdev.io/healthcare/patient-ltv-attribution-physician-groups) |
+| To connect more than one EHR | [EHR integration for physician groups](https://slashdev.io/healthcare/ehr-integration-ecw-athenahealth-nextgen) |
 
 We're building this kind of platform for a medical practice in North Carolina. Read the [Blue Sky MD case study](https://slashdev.io/our-portfolio/blue-sky-md), or **[book a call](https://slashdev.io/book)**.
 
