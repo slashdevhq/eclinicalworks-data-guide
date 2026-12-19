@@ -2,12 +2,15 @@
 -- match_rate_pct = leads with a patient_id / all leads, repeats included.
 -- An unmatched lead either never booked or could not be recognised. The data cannot say which.
 -- repeat_leads: extra matched leads from the same patient within the group.
+-- (campaign missing): the source is in ad_spend.csv, but the lead has no campaign_id.
 -- Read this first: the lower the match rate, the less the campaign numbers can be trusted.
 WITH names AS (
   SELECT campaign_id, MAX(campaign_name) AS campaign FROM ad_spend GROUP BY campaign_id
 ),
 labelled AS (
-  SELECT l.source, COALESCE(n.campaign, l.campaign_id, '(unpaid)') AS campaign, l.patient_id
+  SELECT l.source, COALESCE(n.campaign, l.campaign_id,
+                          CASE WHEN l.source IN (SELECT source FROM ad_spend)
+                               THEN '(campaign missing)' ELSE '(unpaid)' END) AS campaign, l.patient_id
   FROM leads l
   LEFT JOIN names n ON n.campaign_id = l.campaign_id
 ),

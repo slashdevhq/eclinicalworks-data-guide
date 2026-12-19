@@ -19,7 +19,7 @@ TABLES = ["patients", "appointments", "charges", "payments", "leads", "ad_spend"
 # Every other date must be today or earlier. A cancelled visit may have been planned for a later day.
 DATES = {"first_visit_date", "booked_on", "scheduled_for", "service_date", "paid_on", "created_on", "day"}
 AMOUNTS = {"billed_amount", "allowed_amount", "amount", "cost"}
-NOT_NEGATIVE = {"cost", "clicks"}
+NOT_NEGATIVE = {"cost", "clicks", "billed_amount", "allowed_amount"}
 
 # Rows that are fine alone but contradict another row. Each query returns the line number of the bad
 # row (rowid is the line number in the CSV file). :today is today's date.
@@ -71,6 +71,7 @@ def load(folder, today=None):
         for table in TABLES:
             load_table(db, table, Path(folder) / f"{table}.csv", today)
         check_rows_agree(db, today)
+        check_campaign_ids(db)
     except DataError:
         db.close()
         raise
@@ -83,6 +84,30 @@ def check_rows_agree(db, today):
         if bad:
             more = f" ({len(bad) - 1:,} more like this)" if len(bad) > 1 else ""
             raise DataError(f"{table}.csv line {bad[0]}: {problem}{more}")
+
+
+def check_campaign_ids(db):
+    """Every campaign in leads.csv needs a row in ad_spend.csv, or its cost per visit comes out wrong."""
+    known = {}  # simplified ID -> the spelling used in ad_spend.csv
+    for line, campaign in db.execute("SELECT rowid, campaign_id FROM ad_spend ORDER BY rowid"):
+        first = known.setdefault(simplify(campaign), campaign)
+        if campaign != first:
+            raise DataError(f"ad_spend.csv line {line}: campaign_id '{campaign}' is also written '{first}'. "
+                            "Use one spelling")
+    for line, campaign in db.execute(
+            "SELECT rowid, campaign_id FROM leads WHERE campaign_id IS NOT NULL ORDER BY rowid"):
+        match = known.get(simplify(campaign))
+        if match is None:
+            raise DataError(f"leads.csv line {line}: campaign_id '{campaign}' is not in ad_spend.csv. If it had "
+                            "no ad spend, such as email, add a row with cost 0 there, or leave the ID blank here")
+        if campaign != match:
+            raise DataError(f"leads.csv line {line}: campaign_id '{campaign}' is not in ad_spend.csv. "
+                            f"Did you mean '{match}'?")
+
+
+def simplify(campaign_id):
+    """Ignore capitals and spaces, to find IDs that were meant to be the same."""
+    return "".join(campaign_id.split()).casefold()
 
 
 def load_table(db, table, path, today):
@@ -121,6 +146,9 @@ def load_table(db, table, path, today):
             hint = ""
             if "FOREIGN KEY" in str(error):
                 hint = " (it points to an ID that is not in the other file)"
+            elif "ad_spend.day" in str(error):
+                raise DataError(f"{where}: a second row for the same campaign and day. If it is a copy, remove it. "
+                                "If your export is split by ad group or device, add it up to one row per campaign per day") from None
             raise DataError(f"{where}: {error}{hint}") from None
     if not count_rows(db, table):
         raise DataError(f"{path.name} has no rows")
@@ -197,6 +225,11 @@ def main():
     print("Rows loaded. Check these against your export:")
     for table in TABLES:
         print(f"  {table + '.csv':<17}{count_rows(db, table):>9,}")
+    blank = db.execute("""SELECT COUNT(*) FROM leads
+        WHERE campaign_id IS NULL AND source IN (SELECT source FROM ad_spend)""").fetchone()[0]
+    if blank:
+        print(f"\nWarning: {blank:,} lead(s) from a paid source have no campaign_id. They count under "
+              "(no paid campaign),\nso the real campaigns look more expensive than they are.")
     data_end = db.execute("SELECT MAX(paid_on) FROM payments").fetchone()[0]
     print(f"\nThe data ends on {data_end}, the date of the last payment. Is that right? Question 3 depends on it.\n")
     for path in sorted((HERE / "queries").glob("*.sql")):

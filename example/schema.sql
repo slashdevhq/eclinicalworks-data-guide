@@ -29,8 +29,9 @@ CREATE TABLE charges (
   appointment_id TEXT NOT NULL REFERENCES appointments,
   patient_id     TEXT NOT NULL REFERENCES patients,
   service_date   TEXT NOT NULL CHECK (date(service_date) IS service_date),
-  billed_amount  REAL NOT NULL CHECK (typeof(billed_amount) = 'real'),      -- list price
-  allowed_amount REAL NOT NULL CHECK (typeof(allowed_amount) = 'real')      -- what can really be collected
+  -- billed is the list price. allowed is what can really be collected.
+  billed_amount  REAL NOT NULL CHECK (typeof(billed_amount) = 'real' AND billed_amount >= 0),
+  allowed_amount REAL NOT NULL CHECK (typeof(allowed_amount) = 'real' AND allowed_amount >= 0)
 );
 
 -- A charge can have several payments. Refunds are negative.
@@ -46,7 +47,7 @@ CREATE TABLE leads (
   lead_id     TEXT NOT NULL PRIMARY KEY,
   created_on  TEXT NOT NULL CHECK (date(created_on) IS created_on),
   source      TEXT NOT NULL,
-  campaign_id TEXT,                                                         -- blank for unpaid sources
+  campaign_id TEXT,                                                         -- blank for unpaid sources, or an ID in ad_spend
   patient_id  TEXT REFERENCES patients                                      -- blank when not matched
 );
 
@@ -64,6 +65,7 @@ CREATE TABLE ad_spend (
 -- One row per new patient, with the campaign that gets the credit.
 -- Credit goes to the patient's FIRST lead, if it came in on or before the day
 -- they first booked. Later leads and leads from existing patients get none.
+-- If two leads came on the same day, the lower lead_id (sorted as text) wins.
 -- first_kept_on is the first completed visit, even if an earlier booking was
 -- missed or moved. It is blank when the patient never showed up.
 CREATE VIEW new_patients AS

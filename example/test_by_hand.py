@@ -1,4 +1,4 @@
-"""Seven made-up patients, small enough to work out every answer by hand.
+"""Eight made-up patients, small enough to work out every answer by hand.
 
 The expected rows below were written from the notes next to them, not copied
 from the program. Run with: python3 -m unittest discover -s example
@@ -19,7 +19,10 @@ import run
 # P4  Skin. First visit Feb 9, so 365 days run to Feb 8, 2025, after the data ends: still in progress.
 # P5  a patient since 2022 who clicked Knee: a matched lead, but not a new patient.
 # P6  Knee. Cancelled and never came.
-# P7  Knee, booked the same day. Kept the visit and never paid: counts as 0 in the average.
+# P7  Knee and Skin on the same day, and booked that day too. The lower lead ID wins: L10, Knee.
+#     Kept the visit and never paid: counts as 0 in the average.
+# P8  booked Jan 2 and cancelled, clicked Skin on Jan 3, then booked again. The lead came AFTER the first
+#     booking, so no campaign gets the credit. Paid a deposit before the visit: not part of the value.
 FILES = {
     "patients": """\
 patient_id,first_visit_date,location_id,birth_year_band
@@ -30,6 +33,7 @@ P4,2024-02-09,LOC-B,1990-1999
 P5,2022-05-02,LOC-A,1950-1959
 P6,,LOC-B,1960-1969
 P7,2024-01-13,LOC-A,1970-1979
+P8,2024-01-08,LOC-B,1980-1989
 """,
     "appointments": """\
 appointment_id,patient_id,provider_id,location_id,service_line,booked_on,scheduled_for,status,is_new_patient
@@ -44,6 +48,10 @@ A8,P1,PRV-1,LOC-A,knee,2024-01-15,2024-01-16,completed,0
 A9,P1,PRV-1,LOC-A,knee,2024-01-16,2024-01-30,rescheduled,0
 A10,P5,PRV-1,LOC-A,primary,2024-02-20,2024-02-20,completed,0
 A11,P7,PRV-1,LOC-A,knee,2024-01-12,2024-01-13,completed,1
+A12,P8,PRV-2,LOC-B,skin,2024-01-02,2024-01-04,cancelled,1
+A13,P8,PRV-2,LOC-B,skin,2024-01-05,2024-01-08,completed,1
+A14,P5,PRV-2,LOC-A,primary,2024-02-20,2024-02-28,no_show,0
+A15,P5,PRV-2,LOC-A,primary,2024-03-01,2024-03-16,completed,0
 """,
     # A2 has two charges, and C1 has two payments: joining them carelessly counts money twice.
     "charges": """\
@@ -55,8 +63,10 @@ C4,A5,P4,2024-02-09,80.00,60.00
 C5,A6,P5,2024-02-11,100.00,70.00
 C6,A10,P5,2024-02-20,90.00,65.00
 C7,A11,P7,2024-01-13,120.00,75.00
+C8,A13,P8,2024-01-08,100.00,60.00
 """,
     # P1's day 365 is 2025-01-14. Y3 is paid that day and counts. Y4 is one day late and doesn't.
+    # Y9 is P8's deposit, paid three days before the first visit.
     "payments": """\
 payment_id,charge_id,paid_on,payer_type,amount
 Y1,C1,2024-02-10,insurance,80.00
@@ -67,6 +77,8 @@ Y5,C3,2024-02-20,insurance,150.00
 Y6,C3,2024-03-01,insurance,-25.00
 Y7,C4,2024-02-09,patient,45.00
 Y8,C5,2025-01-31,insurance,55.00
+Y9,C8,2024-01-05,patient,15.00
+Y10,C8,2024-02-01,insurance,45.00
 """,
     # Lead IDs are out of date order on purpose: credit must follow the date.
     "leads": """\
@@ -80,10 +92,13 @@ L6,2024-01-07,social_ads,SKIN,P4
 L7,2024-01-10,search_ads,KNEE,P5
 L8,2024-01-08,search_ads,KNEE,
 L9,2024-01-09,referral,,
+L14,2024-01-12,social_ads,SKIN,P7
 L10,2024-01-12,search_ads,KNEE,P7
 L11,2024-01-11,search_ads,KNEE,P6
 L12,2024-01-22,referral,,P2
 L13,2024-01-12,social_ads,SKIN,
+L15,2024-01-03,social_ads,SKIN,P8
+L16,2024-01-15,search_ads,,
 """,
     "ad_spend": """\
 day,source,campaign_id,campaign_name,clicks,cost
@@ -95,43 +110,49 @@ day,source,campaign_id,campaign_name,clicks,cost
 
 EXPECTED = {
     # Knee: 150.50 / 5 leads = 30.10, and 150.50 / 2 kept (P1, P7; not P6) = 75.25.
-    # Skin: 60 / 6 leads = 10.00, and 60 / 1 kept (P4; not P3) = 60.00.
+    # Skin: 60 / 8 leads = 7.50, and 60 / 1 kept (P4; not P3) = 60.00.
+    # No campaign: leads L9 L12 L16, patients P2 and P8.
     "01": (["campaign", "spend", "leads", "new_patients", "kept_first_visits", "cost_per_lead", "cost_per_kept_visit"],
-           [("Skin Promo", 60.00, 6, 2, 1, 10.00, 60.00),
+           [("Skin Promo", 60.00, 8, 2, 1, 7.50, 60.00),
             ("Knee Search", 150.50, 5, 3, 2, 30.10, 75.25),
-            ("(no paid campaign)", None, 2, 1, 1, None, None)]),
+            ("(no paid campaign)", None, 3, 2, 2, None, None)]),
     # LOC-A, PRV-1: A2 A8 A10 A11 kept, A1 missed, A9 moved. 1 / 5 = 20%.
-    # LOC-B, PRV-2: A3 A5 kept, A4 missed, A7 cancelled. 1 / 3 = 33.3%.
+    # LOC-A, PRV-2: A6 A15 kept, A14 missed. 1 / 3 = 33.3%.
+    # LOC-B, PRV-2: A3 A5 A13 kept, A4 missed, A7 A12 cancelled. 1 / 4 = 25%.
     "02": (["location_id", "provider_id", "completed", "no_shows", "left_out", "no_show_rate_pct"],
            [("LOC-A", "PRV-1", 4, 1, 1, 20.0),
-            ("LOC-A", "PRV-2", 1, 0, 0, 0.0),
-            ("LOC-B", "PRV-2", 2, 1, 1, 33.3)]),
-    # P2: 150 - 25 refund = 125. Knee: P1 paid 80 + 30 + 10 = 120, P7 paid 0, so 120 / 2 = 60.
+            ("LOC-A", "PRV-2", 2, 1, 0, 33.3),
+            ("LOC-B", "PRV-2", 3, 1, 2, 25.0)]),
+    # No campaign: P2 paid 150 - 25 refund = 125, P8 paid 45 after the visit, so 170 / 2 = 85.
+    # Knee: P1 paid 80 + 30 + 10 = 120, P7 paid 0, so 120 / 2 = 60.
     # Skin: only P4, still in progress, so there is no average yet.
     "03": (["campaign", "kept_patients", "full_365_days", "in_progress", "collected_full", "value_per_patient",
             "collected_in_progress"],
-           [("(no paid campaign)", 1, 1, 0, 125.00, 125.00, 0.00),
+           [("(no paid campaign)", 2, 2, 0, 170.00, 85.00, 0.00),
             ("Knee Search", 2, 2, 0, 120.00, 60.00, 0.00),
             ("Skin Promo", 1, 0, 1, 0.00, None, 45.00)]),
-    # skin: C3 C4. Collected 125 + 45 = 170 of 210 allowed, 40 left, 81.0%.
+    # skin: C3 C4 C8. Collected 125 + 45 + 60 = 230 of 270 allowed, 40 left, 85.2%. The deposit counts here.
     # knee: C1 C2 C7. Collected 80 + 30 + 10 + 20 = 140 of 235 allowed, 95 left, 59.6%.
     # primary: C5 C6. Collected 55 of 135 allowed, 80 left, 40.7%.
     "04": (["service_line", "charges", "billed", "allowed", "collected", "outstanding", "collected_of_allowed_pct"],
-           [("skin", 2, 380.00, 210.00, 170.00, 40.00, 81.0),
+           [("skin", 3, 480.00, 270.00, 230.00, 40.00, 85.2),
             ("knee", 3, 370.00, 235.00, 140.00, 95.00, 59.6),
             ("primary", 2, 190.00, 135.00, 55.00, 80.00, 40.7)]),
-    # ALL: 10 matched leads from 7 patients = 3 repeats (P1, P2 and P3 twice each).
+    # ALL: 12 matched leads from 8 patients = 4 repeats (P1, P2, P3 and P7 twice each).
+    # L16 came from a paid source without a campaign, so it is not called unpaid.
     "05": (["source", "campaign", "leads", "matched", "unmatched", "repeat_leads", "match_rate_pct"],
            [("referral", "(unpaid)", 2, 1, 1, 0, 50.0),
+            ("search_ads", "(campaign missing)", 1, 0, 1, 0, 0.0),
             ("search_ads", "Knee Search", 5, 4, 1, 0, 80.0),
-            ("social_ads", "Skin Promo", 6, 5, 1, 1, 83.3),
-            ("ALL", "", 13, 10, 3, 3, 76.9)]),
-    # Days waited: A1 2 (missed), A8 1, A10 0, A11 1 | A2 7 | A3 14, A6 10 | A4 30 (missed) | A5 31.
+            ("social_ads", "Skin Promo", 8, 7, 1, 1, 87.5),
+            ("ALL", "", 16, 12, 4, 4, 75.0)]),
+    # Days waited, with visits on both sides of every limit:
+    # A1 2 (missed), A8 1, A10 0, A11 1 | A2 7, A13 3 | A3 14, A6 10, A14 8 (missed) | A4 30 (missed), A15 15 | A5 31.
     "06": (["wait", "visits", "no_shows", "average_lag_days", "no_show_rate_pct"],
            [("0 to 2 days", 4, 1, 1.0, 25.0),
-            ("3 to 7 days", 1, 0, 7.0, 0.0),
-            ("8 to 14 days", 2, 0, 12.0, 0.0),
-            ("15 to 30 days", 1, 1, 30.0, 100.0),
+            ("3 to 7 days", 2, 0, 5.0, 0.0),
+            ("8 to 14 days", 3, 1, 10.7, 33.3),
+            ("15 to 30 days", 2, 1, 22.5, 50.0),
             ("over 30 days", 1, 0, 31.0, 0.0)]),
 }
 
@@ -181,10 +202,32 @@ class AnswersByHand(unittest.TestCase):
         with folder_with() as folder, mock.patch("sys.argv", ["run.py", "--csv", folder]):
             with contextlib.redirect_stdout(io.StringIO()) as out:
                 run.main()
-        for table, rows in [("patients", 7), ("appointments", 11), ("charges", 7),
-                            ("payments", 8), ("leads", 13), ("ad_spend", 3)]:
+        for table, rows in [("patients", 8), ("appointments", 15), ("charges", 8),
+                            ("payments", 10), ("leads", 16), ("ad_spend", 3)]:
             self.assertRegex(out.getvalue(), rf"(?m)^  {table}\.csv +{rows}$")
         self.assertIn("The data ends on 2025-01-31", out.getvalue())
+        self.assertIn("Warning: 1 lead(s) from a paid source have no campaign_id", out.getvalue())
+
+    def test_campaign_called_none_is_a_real_campaign(self):
+        with folder_with() as folder:
+            for name in ("leads", "ad_spend"):
+                path = Path(folder) / f"{name}.csv"
+                path.write_text(path.read_text(encoding="utf-8").replace("KNEE", "none"), encoding="utf-8")
+            db = run.load(folder)
+        self.addCleanup(db.close)
+        for number in ("01", "03", "05"):
+            path, = (run.HERE / "queries").glob(f"{number}_*.sql")
+            self.assertEqual(run.run_query(db, path)[2], EXPECTED[number][1])
+
+    def test_campaign_without_spend_can_have_a_zero_cost_row(self):
+        spend = FILES["ad_spend"] + "2024-01-01,email,MAIL,Newsletter,0,0.00\n"
+        with folder_with("ad_spend", FILES["ad_spend"], spend) as folder:
+            path = Path(folder) / "leads.csv"
+            path.write_text(FILES["leads"] + "L17,2024-01-02,email,MAIL,\n", encoding="utf-8")
+            db = run.load(folder)
+        self.addCleanup(db.close)
+        path, = (run.HERE / "queries").glob("01_*.sql")
+        self.assertIn(("Newsletter", 0.0, 1, 0, 0, 0.0, None), run.run_query(db, path)[2])
 
 
 class BadFilesStop(unittest.TestCase):
@@ -269,6 +312,22 @@ class BadFilesStop(unittest.TestCase):
             self.stops("ad_spend", "2024-01-01,social_ads,SKIN", f"{day},social_ads,KNEE",
                        "4: this campaign_id is already used by another source")
         self.stops("leads", "search_ads,KNEE,P5", "social_ads,KNEE,P5", "8: source is not the one")
+
+    def test_lead_campaign_must_be_in_ad_spend(self):
+        self.stops("leads", "SKIN,P4", "EMAIL,P4", "7: campaign_id 'EMAIL' is not in ad_spend.csv.*cost 0")
+        for typo in ("skin", "S KIN", "Skin"):
+            self.stops("leads", "SKIN,P4", f"{typo},P4", f"7: campaign_id '{typo}' .*Did you mean 'SKIN'")
+
+    def test_one_campaign_spelled_two_ways_in_ad_spend(self):
+        self.stops("ad_spend", "2024-01-02,search_ads,KNEE", "2024-01-02,search_ads,knee",
+                   "3: campaign_id 'knee' is also written 'KNEE'")
+
+    def test_ad_spend_split_by_device(self):
+        self.stops("ad_spend", "2024-01-02,", "2024-01-01,", "3: .*add it up to one row per campaign per day")
+
+    def test_negative_charges(self):
+        self.stops("charges", "90.00,65.00", "90.00,-65.00", "7: allowed_amount can't be negative")
+        self.stops("charges", "90.00,65.00", "-90.00,65.00", "7: billed_amount can't be negative")
 
     def test_header_problems(self):
         with folder_with("payments", "payer_type,amount", "payer_type,amount,amount") as folder:

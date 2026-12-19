@@ -1,5 +1,6 @@
 -- What is a new patient worth in the first 365 days, per campaign?
 -- Value = money COLLECTED (not billed), refunds subtracted, from the first kept visit through day 365.
+-- Money paid before that visit, such as a deposit, is not counted.
 -- Only patients who kept a first visit count. Those who paid nothing count as 0.
 -- The data ends on the last payment date. One payment with a wrong late date would change every
 -- figure here, so run.py prints that date and stops on any payment dated after today.
@@ -9,7 +10,7 @@ WITH data_end AS (
   SELECT MAX(paid_on) AS last_day FROM payments
 ),
 kept AS (
-  SELECT patient_id, COALESCE(campaign_id, 'none') AS campaign_id, first_kept_on,
+  SELECT patient_id, COALESCE(campaign_id, '') AS campaign_id, first_kept_on,
          date(first_kept_on, '+365 days') <= (SELECT last_day FROM data_end) AS is_complete
   FROM new_patients
   WHERE first_kept_on IS NOT NULL
@@ -25,7 +26,7 @@ collected AS (  -- one row per patient
 names AS (
   SELECT campaign_id, MAX(campaign_name) AS campaign FROM ad_spend GROUP BY campaign_id
 )
-SELECT CASE WHEN k.campaign_id = 'none' THEN '(no paid campaign)'
+SELECT CASE WHEN k.campaign_id = '' THEN '(no paid campaign)'
             ELSE COALESCE(n.campaign, k.campaign_id) END     AS campaign,
        COUNT(*)                                              AS kept_patients,
        SUM(k.is_complete)                                    AS full_365_days,

@@ -189,10 +189,10 @@ Two people can get different answers from the same data. These are the choices w
 | Number | What we count |
 |---|---|
 | **Kept first visit** | A new patient's first completed visit, even if they missed or moved an earlier one |
-| **Patient value** | Money collected, minus refunds, in the 365 days after that visit. It's revenue, not profit |
+| **Patient value** | Money collected, minus refunds, in the 365 days after that visit. Money paid before the visit, such as a deposit, isn't counted. It's revenue, not profit |
 | **Patients still inside their 365 days** | Shown separately and left out of the average. Otherwise recent campaigns look worse than they are |
 | **No-show rate** | No-shows divided by completed visits plus no-shows. Cancelled and moved visits are left out |
-| **No paid campaign** | Walk-ins, referrals and unpaid sources, plus any lead we couldn't match |
+| **No paid campaign** | Walk-ins, referrals and unpaid sources, plus any lead we couldn't match or that has no campaign ID |
 
 **The mistake that catches most people:** a visit can have several charges, and a charge can have several payments. Join them all at once and the same dollar gets counted more than once. Each query here adds up one table at a time before joining, and the tests check the totals.
 
@@ -216,13 +216,17 @@ Two people can get different answers from the same data. These are the choices w
 
 **The loader is strict on purpose,** because a wrong number is worse than an error:
 
-- Dates look like `2025-03-31`, and amounts are plain numbers with no `$` or commas. Ad spend can't be negative.
+- Dates look like `2025-03-31`, and amounts are plain numbers with no `$` or commas. Ad spend and charges can't be negative, so take out voided charges and their reversals. Refunds go in `payments.csv` as negative amounts.
 - Every row needs the same number of values as the header, on one line.
 - `status` must be `completed`, `no_show`, `cancelled` or `rescheduled`. Remove visits that haven't happened yet.
 - Every ID has to exist in the file it points to. A payment needs its charge, and a charge needs its visit and the same patient as that visit.
 - Nothing can be paid, billed or kept after today. The last payment date decides which patients have a full 365 days, so one wrong date would change every value figure.
 - `first_visit_date` is the patient's first completed visit, blank if there isn't one. `is_new_patient` is `1` up to and including that visit, then `0`. The two must agree.
 - Each `campaign_id` belongs to one `source`, spelled the same in `leads.csv` and `ad_spend.csv`. If two ad platforms use the same ID, add the platform name to each.
+- Every `campaign_id` in `leads.csv` needs a row in `ad_spend.csv`, spelled exactly the same. A campaign with no ad spend, such as email, needs a row with `0` cost and clicks. Or leave its ID blank, and it counts as unpaid.
+- `ad_spend.csv` has one row per campaign per day. If your export is split by ad group or device, add it up first.
+
+If a lead came from a paid source but has no campaign ID, the program warns you and carries on. Those leads make your campaigns look more expensive than they are.
 
 It stops at the first problem and names the file, and the line if there is one. **It can't spot a wrong number that looks normal,** or rows your export left out.
 
