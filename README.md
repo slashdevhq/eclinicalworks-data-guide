@@ -97,7 +97,7 @@ Source: [certified technology page](https://www.eclinicalworks.com/resources/cer
 
 ### One more document to read
 
-The [Certified EHR Technology page](https://www.eclinicalworks.com/resources/certified-ehr-technology/) links a document called "ONC Health IT Certification Details and Additional Costs Disclosures". It covers the export format and costs, so read it before you ask for a quote. We didn't use it for this guide because it is marked confidential.
+The [Certified EHR Technology page](https://www.eclinicalworks.com/resources/certified-ehr-technology/) links a document called "ONC Health IT Certification Details and Additional Costs Disclosures". It covers export details and costs, so read it before you ask for a quote. We didn't use it for this guide because it is marked confidential.
 
 ### What about direct database access?
 
