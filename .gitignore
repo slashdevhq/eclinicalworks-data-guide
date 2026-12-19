@@ -1,0 +1,7 @@
+__pycache__/
+
+# Real exports contain patient data. Only the made-up demo CSVs may be committed.
+*.csv
+!example/data/*.csv
+
+.DS_Store
