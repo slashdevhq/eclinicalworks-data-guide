@@ -97,12 +97,12 @@ def check_sources(db):
     """One ad source, one spelling. Otherwise a paid lead could pass for an unpaid one."""
     known = {}  # simplified source -> the spelling used first in ad_spend.csv
     for line, source in db.execute("SELECT rowid, source FROM ad_spend ORDER BY rowid"):
-        first = known.setdefault(simplify(source), source)
+        first = known.setdefault(simplify_source(source), source)
         if source != first:
             raise DataError(f"ad_spend.csv line {line}: source '{source}' is also written '{first}'. "
                             "Use one spelling")
     for line, source in db.execute("SELECT rowid, source FROM leads ORDER BY rowid"):
-        match = known.get(simplify(source), source)
+        match = known.get(simplify_source(source), source)
         if source != match:
             raise DataError(f"leads.csv line {line}: source '{source}' is written '{match}' in ad_spend.csv. "
                             "Use one spelling")
@@ -130,6 +130,12 @@ def check_campaign_ids(db):
 def simplify(text):
     """Ignore capitals and spaces, to find values that were meant to be the same."""
     return "".join(text.split()).casefold()
+
+
+def simplify_source(source):
+    """Looser than simplify: also ignore punctuation and a final "s", so "search-ad" matches "search_ads"."""
+    letters = "".join(c for c in source.casefold() if c.isalnum())
+    return letters.removesuffix("s") or source
 
 
 def load_table(db, table, path, today):

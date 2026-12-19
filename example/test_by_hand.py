@@ -347,10 +347,12 @@ class BadFilesStop(unittest.TestCase):
         self.stops("ad_spend", "2024-01-02,", ",", r"3: NOT NULL constraint failed: ad_spend\.day$")
 
     def test_source_spelled_two_ways(self):
-        for typo in ("Search_Ads", "search _ads"):
+        for typo in ("Search_Ads", "search _ads", "Search Ads", "search-ads", "SearchAds", "search_ad", "search.ads"):
             self.stops("leads", "search_ads,,", f"{typo},,", f"17: source '{typo}' is written 'search_ads'")
         self.stops("ad_spend", "2024-01-02,search_ads", "2024-01-02,Search_Ads",
                    "3: source 'Search_Ads' is also written 'search_ads'")
+        self.stops("ad_spend", "2024-01-02,search_ads", "2024-01-02,search-ad",
+                   "3: source 'search-ad' is also written 'search_ads'")
 
     def test_negative_charges(self):
         self.stops("charges", "90.00,65.00", "90.00,-65.00", "7: allowed_amount can't be negative")

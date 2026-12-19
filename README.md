@@ -228,6 +228,8 @@ Two people can get different answers from the same data. These are the choices w
 
 If a lead came from a paid source but has no campaign ID, the program warns you and carries on. Those leads make your campaigns look more expensive than they are.
 
+**Check the sources in table 5.** The program stops on small spelling differences in `source`, such as `Search Ads` for `search_ads`. But if a source is spelled in a way it can't match, such as `google` for `search_ads`, and the lead has no campaign ID, that lead counts as unpaid with no warning.
+
 It stops at the first problem and names the file, and the line if there is one. **It can't spot a wrong number that looks normal,** or rows your export left out.
 
 **Before you trust the result,** compare one month with a report you already rely on, such as visits and collections from eBO. If they don't match, find out why first.
