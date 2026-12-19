@@ -10,14 +10,15 @@ WITH names AS (
 labelled AS (
   SELECT l.source, COALESCE(n.campaign, l.campaign_id,
                           CASE WHEN l.source IN (SELECT source FROM ad_spend)
-                               THEN '(campaign missing)' ELSE '(unpaid)' END) AS campaign, l.patient_id
+                               THEN '(campaign missing)' ELSE '(unpaid)' END) AS campaign,
+         l.campaign_id, l.patient_id
   FROM leads l
   LEFT JOIN names n ON n.campaign_id = l.campaign_id
 ),
 report AS (
-  SELECT 0 AS is_total, source, campaign, patient_id FROM labelled
+  SELECT 0 AS is_total, source, campaign, campaign_id, patient_id FROM labelled
   UNION ALL
-  SELECT 1, 'ALL', '', patient_id FROM labelled
+  SELECT 1, 'ALL', '', NULL, patient_id FROM labelled
 )
 SELECT source,
        campaign,
@@ -27,5 +28,5 @@ SELECT source,
        COUNT(patient_id) - COUNT(DISTINCT patient_id)    AS repeat_leads,
        ROUND(100.0 * COUNT(patient_id) / COUNT(*), 1)    AS match_rate_pct
 FROM report
-GROUP BY is_total, source, campaign
-ORDER BY is_total, source, campaign;
+GROUP BY is_total, source, campaign, campaign_id  -- two IDs with the same name stay apart, as in question 1
+ORDER BY is_total, source, campaign, campaign_id;

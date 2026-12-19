@@ -21,6 +21,12 @@ DATES = {"first_visit_date", "booked_on", "scheduled_for", "service_date", "paid
 AMOUNTS = {"billed_amount", "allowed_amount", "amount", "cost"}
 NOT_NEGATIVE = {"cost", "clicks", "billed_amount", "allowed_amount"}
 
+# Printed under questions 1 and 3 when leads from a paid source have no campaign_id.
+MISSING_CAMPAIGN = {
+    "01": "They count under (no paid campaign), so the real cost per lead is lower\n    than shown, and the cost per kept visit may be too.",
+    "03": "Their patients count under (no paid campaign), so the patient counts and values above may be wrong.",
+}
+
 # Rows that are fine alone but contradict another row. Each query returns the line number of the bad
 # row (rowid is the line number in the CSV file). :today is today's date.
 CHECKS = [
@@ -70,6 +76,7 @@ def load(folder, today=None):
     try:
         for table in TABLES:
             load_table(db, table, Path(folder) / f"{table}.csv", today)
+        check_sources(db)
         check_rows_agree(db, today)
         check_campaign_ids(db)
     except DataError:
@@ -84,6 +91,21 @@ def check_rows_agree(db, today):
         if bad:
             more = f" ({len(bad) - 1:,} more like this)" if len(bad) > 1 else ""
             raise DataError(f"{table}.csv line {bad[0]}: {problem}{more}")
+
+
+def check_sources(db):
+    """One ad source, one spelling. Otherwise a paid lead could pass for an unpaid one."""
+    known = {}  # simplified source -> the spelling used first in ad_spend.csv
+    for line, source in db.execute("SELECT rowid, source FROM ad_spend ORDER BY rowid"):
+        first = known.setdefault(simplify(source), source)
+        if source != first:
+            raise DataError(f"ad_spend.csv line {line}: source '{source}' is also written '{first}'. "
+                            "Use one spelling")
+    for line, source in db.execute("SELECT rowid, source FROM leads ORDER BY rowid"):
+        match = known.get(simplify(source), source)
+        if source != match:
+            raise DataError(f"leads.csv line {line}: source '{source}' is written '{match}' in ad_spend.csv. "
+                            "Use one spelling")
 
 
 def check_campaign_ids(db):
@@ -105,9 +127,9 @@ def check_campaign_ids(db):
                             f"Did you mean '{match}'?")
 
 
-def simplify(campaign_id):
-    """Ignore capitals and spaces, to find IDs that were meant to be the same."""
-    return "".join(campaign_id.split()).casefold()
+def simplify(text):
+    """Ignore capitals and spaces, to find values that were meant to be the same."""
+    return "".join(text.split()).casefold()
 
 
 def load_table(db, table, path, today):
@@ -146,7 +168,7 @@ def load_table(db, table, path, today):
             hint = ""
             if "FOREIGN KEY" in str(error):
                 hint = " (it points to an ID that is not in the other file)"
-            elif "ad_spend.day" in str(error):
+            elif "UNIQUE" in str(error) and table == "ad_spend":
                 raise DataError(f"{where}: a second row for the same campaign and day. If it is a copy, remove it. "
                                 "If your export is split by ad group or device, add it up to one row per campaign per day") from None
             raise DataError(f"{where}: {error}{hint}") from None
@@ -234,7 +256,11 @@ def main():
     print(f"\nThe data ends on {data_end}, the date of the last payment. Is that right? Question 3 depends on it.\n")
     for path in sorted((HERE / "queries").glob("*.sql")):
         question, columns, rows = run_query(db, path)
-        print(f"{path.stem[:2]}. {question}\n\n{format_table(columns, rows)}\n\n    How it is counted: queries/{path.name}\n")
+        print(f"{path.stem[:2]}. {question}\n\n{format_table(columns, rows)}\n")
+        if blank and path.stem[:2] in MISSING_CAMPAIGN:
+            print(f"    Warning: {blank:,} lead(s) from a paid source have no campaign_id.\n"
+                  f"    {MISSING_CAMPAIGN[path.stem[:2]]}\n")
+        print(f"    How it is counted: queries/{path.name}\n")
     db.close()
 
 

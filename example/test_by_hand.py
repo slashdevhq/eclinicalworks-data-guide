@@ -206,7 +206,25 @@ class AnswersByHand(unittest.TestCase):
                             ("payments", 10), ("leads", 16), ("ad_spend", 3)]:
             self.assertRegex(out.getvalue(), rf"(?m)^  {table}\.csv +{rows}$")
         self.assertIn("The data ends on 2025-01-31", out.getvalue())
-        self.assertIn("Warning: 1 lead(s) from a paid source have no campaign_id", out.getvalue())
+        # The missing-campaign warning shows at the top and again under questions 1 and 3 only.
+        top, *answers = re.split(r"(?m)^0\d\. ", out.getvalue())
+        warning = "Warning: 1 lead(s) from a paid source have no campaign_id"
+        self.assertEqual([warning in part for part in (top, *answers)],
+                         [True, True, False, True, False, False, False])
+        self.assertIn("the cost per kept visit may be too", answers[0])
+        self.assertIn("the patient counts and values above may be wrong", answers[2])
+
+    def test_two_campaigns_with_the_same_name_stay_apart(self):
+        spend = FILES["ad_spend"] + "2024-01-01,search_ads,KNEE2,Knee Search,1,20.00\n"
+        with folder_with("ad_spend", FILES["ad_spend"], spend) as folder:
+            path = Path(folder) / "leads.csv"
+            path.write_text(FILES["leads"] + "L17,2024-01-02,search_ads,KNEE2,\n", encoding="utf-8")
+            db = run.load(folder)
+        self.addCleanup(db.close)
+        for number, name_column, leads_column in [("01", 0, 2), ("05", 1, 2)]:
+            path, = (run.HERE / "queries").glob(f"{number}_*.sql")
+            rows = run.run_query(db, path)[2]
+            self.assertEqual(sorted(r[leads_column] for r in rows if r[name_column] == "Knee Search"), [1, 5])
 
     def test_campaign_called_none_is_a_real_campaign(self):
         with folder_with() as folder:
@@ -324,6 +342,15 @@ class BadFilesStop(unittest.TestCase):
 
     def test_ad_spend_split_by_device(self):
         self.stops("ad_spend", "2024-01-02,", "2024-01-01,", "3: .*add it up to one row per campaign per day")
+
+    def test_blank_day_in_ad_spend(self):
+        self.stops("ad_spend", "2024-01-02,", ",", r"3: NOT NULL constraint failed: ad_spend\.day$")
+
+    def test_source_spelled_two_ways(self):
+        for typo in ("Search_Ads", "search _ads"):
+            self.stops("leads", "search_ads,,", f"{typo},,", f"17: source '{typo}' is written 'search_ads'")
+        self.stops("ad_spend", "2024-01-02,search_ads", "2024-01-02,Search_Ads",
+                   "3: source 'Search_Ads' is also written 'search_ads'")
 
     def test_negative_charges(self):
         self.stops("charges", "90.00,65.00", "90.00,-65.00", "7: allowed_amount can't be negative")
