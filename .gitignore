@@ -1,7 +1,39 @@
+# Real exports contain patient data, so Git ignores EVERY file here except the guide's own.
+# A new file that belongs in the guide must be added to this list.
+# This can't protect a file you overwrite, so never save your export over example/data/.
+/*
+!/.gitignore
+!/README.md
+!/CONTRIBUTING.md
+!/LICENSE
+!/LICENSE-CODE
+!/assets/
+!/example/
+
+/assets/*
+!/assets/banner.jpg
+!/assets/ad-to-patient-value.jpg
+!/assets/cheapest-lead.jpg
+
+/example/*
+!/example/run.py
+!/example/make_data.py
+!/example/test_example.py
+!/example/test_by_hand.py
+!/example/schema.sql
+!/example/data/
+!/example/queries/
+
+/example/queries/*
+!/example/queries/0[1-6]_*.sql
+
+/example/data/*
+!/example/data/patients.csv
+!/example/data/appointments.csv
+!/example/data/charges.csv
+!/example/data/payments.csv
+!/example/data/leads.csv
+!/example/data/ad_spend.csv
+
 __pycache__/
-
-# Real exports contain patient data. Only the made-up demo CSVs may be committed.
-*.csv
-!example/data/*.csv
-
 .DS_Store

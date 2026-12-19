@@ -2,6 +2,7 @@
 
 The expected totals are worked out in plain Python, straight from the CSVs.
 If a join in the SQL counted a row twice, the two would no longer agree.
+test_by_hand.py checks every output column against answers worked out by hand.
 """
 import csv
 import re
@@ -26,6 +27,7 @@ class ExampleTest(unittest.TestCase):
     def setUpClass(cls):
         cls.csv = {table: read(table) for table in run.TABLES}
         cls.db = run.load(make_data.DATA)
+        cls.addClassCleanup(cls.db.close)
         cls.answers = {}
         for path in (run.HERE / "queries").glob("*.sql"):
             _, columns, rows = run.run_query(cls.db, path)
@@ -156,7 +158,7 @@ class ExampleTest(unittest.TestCase):
                               r"leads\.csv is missing column\(s\): campaign_id")
 
     def test_wrong_date_format_gives_a_clear_error(self):
-        self.check_load_error("ad_spend", "2025-01-01", "1/1/2025", r"ad_spend\.csv line 2: .*date\(day\)")
+        self.check_load_error("ad_spend", "2025-01-01", "1/1/2025", r"ad_spend\.csv line 2: day must be a real date")
 
     def test_missing_file_gives_a_clear_error(self):
         with tempfile.TemporaryDirectory() as folder:

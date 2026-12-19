@@ -71,12 +71,11 @@ Sources: [certified technology page](https://www.eclinicalworks.com/resources/ce
 
 | Message | What it carries |
 |---|---|
-| **ADT** | Patient registration and demographics |
+| **ADT** | Patient demographics, shared with practice management and registration systems. eClinicalWorks can also receive hospital admit, discharge and transfer notices this way |
 | **SIU** | Appointments that are booked, changed or cancelled |
 | **DFT** | Financial transactions |
-| **MFN** | Referring provider lists |
 
-eClinicalWorks also documents outbound 837 claim files over SFTP, and inbound 835 payment files from a bank lockbox.
+eClinicalWorks also documents outbound 837 claim files over SFTP. Two more are inbound, so they won't get data out: 835 payment files from a bank lockbox, and MFN messages that import referring provider lists.
 
 **Ask first:** which messages can be sent *out* of eClinicalWorks for your practice, set-up cost, timeline and testing. We found no public prices. If you track no-shows, ask how they're sent. The public page names the messages for new bookings (S12), changes (S14) and cancellations (S15), and says others are possible.
 
@@ -95,6 +94,10 @@ Sources: [practice management integrations](https://www.eclinicalworks.com/produ
 **Not good for:** a daily dashboard. It's a full copy, so expect real work to turn it into reports.
 
 Source: [certified technology page](https://www.eclinicalworks.com/resources/certified-ehr-technology/)
+
+### One more document to read
+
+The [Certified EHR Technology page](https://www.eclinicalworks.com/resources/certified-ehr-technology/) links a document called "ONC Health IT Certification Details and Additional Costs Disclosures". It covers the export format and costs, so read it before you ask for a quote. We didn't use it for this guide because it is marked confidential.
 
 ### What about direct database access?
 
@@ -197,9 +200,10 @@ Two people can get different answers from the same data. These are the choices w
 
 ## Use your own data
 
-1. Export your data and save it as six CSV files.
+1. Export your data and save it as six CSV files, **in a folder outside this one**. Never save them over the demo files in `example/data/`.
 2. Rename the columns to match the table below. This is our own simple layout, not an eClinicalWorks format.
 3. Run `python3 example/run.py --csv path/to/your/folder`
+4. Check the row counts and the data end date it prints against your export.
 
 | File | Columns |
 |---|---|
@@ -212,13 +216,19 @@ Two people can get different answers from the same data. These are the choices w
 
 **The loader is strict on purpose,** because a wrong number is worse than an error:
 
-- Dates look like `2025-03-31`, and amounts are plain numbers with no `$` or commas.
+- Dates look like `2025-03-31`, and amounts are plain numbers with no `$` or commas. Ad spend can't be negative.
+- Every row needs the same number of values as the header, on one line.
 - `status` must be `completed`, `no_show`, `cancelled` or `rescheduled`. Remove visits that haven't happened yet.
-- Every ID has to exist in the file it points to. A payment needs its charge, and a charge needs its visit.
+- Every ID has to exist in the file it points to. A payment needs its charge, and a charge needs its visit and the same patient as that visit.
+- Nothing can be paid, billed or kept after today. The last payment date decides which patients have a full 365 days, so one wrong date would change every value figure.
+- `first_visit_date` is the patient's first completed visit, blank if there isn't one. `is_new_patient` is `1` up to and including that visit, then `0`. The two must agree.
+- Each `campaign_id` belongs to one `source`, spelled the same in `leads.csv` and `ad_spend.csv`. If two ad platforms use the same ID, add the platform name to each.
+
+It stops at the first problem and names the file, and the line if there is one. **It can't spot a wrong number that looks normal,** or rows your export left out.
 
 **Before you trust the result,** compare one month with a report you already rely on, such as visits and collections from eBO. If they don't match, find out why first.
 
-**Use a computer approved for patient data, and don't commit your files.** The example has no names or contact details, but your export is still patient data. This repo ignores new CSV files to help prevent accidents.
+**Use a computer approved for patient data, and keep real exports outside this folder.** Your export is patient data even without names. As a backup, Git ignores any new file here that isn't part of the guide. It can't protect you if you save over a demo file, or force a file in.
 
 ---
 
@@ -264,6 +274,7 @@ The example does. It works with any system that can export appointments, charges
 - Where we write "we found nothing public", that's all it means. eClinicalWorks may offer it.
 - What you can get depends on your version, license, settings and contract.
 - All the patients, campaigns and amounts in the example are made up.
+- We tested the six queries against a second, tiny dataset with every answer worked out by hand, then broke the code on purpose to confirm the tests notice. We have not run it on a real eClinicalWorks export.
 
 **Found a mistake?** [Open an issue](CONTRIBUTING.md) with a link to the public page. **This is general information, not legal advice.**
 

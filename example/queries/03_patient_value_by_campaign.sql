@@ -1,9 +1,9 @@
 -- What is a new patient worth in the first 365 days, per campaign?
 -- Value = money COLLECTED (not billed), refunds subtracted, from the first kept visit through day 365.
 -- Only patients who kept a first visit count. Those who paid nothing count as 0.
--- The data ends on the last payment date, so check your export for future-dated payments.
--- Patients whose 365 days run past that date are
--- still in progress: they are counted separately and kept OUT of the average, because
+-- The data ends on the last payment date. One payment with a wrong late date would change every
+-- figure here, so run.py prints that date and stops on any payment dated after today.
+-- Patients whose 365 days run past that date are still in progress: they are counted separately and kept OUT of the average, because
 -- including them would make recent campaigns look worse than they are.
 WITH data_end AS (
   SELECT MAX(paid_on) AS last_day FROM payments

@@ -23,3 +23,5 @@ python3 -m unittest discover -s example
 ```
 
 If you change `example/make_data.py`, run it and commit the new demo files too.
+
+Git ignores every file that isn't part of the guide, so a real export can't slip in. If you add a file, list it in `.gitignore`.

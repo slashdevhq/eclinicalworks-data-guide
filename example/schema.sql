@@ -1,18 +1,18 @@
 -- Generic tables for the example. Map your own export to these columns.
 -- Dates are text in YYYY-MM-DD form. Money is in dollars.
--- The CHECK rules make the load stop on a bad date or amount instead of
--- quietly giving a wrong answer later.
+-- run.py checks every row first. The rules here are a second lock: a bad value
+-- stops the load instead of quietly giving a wrong answer later.
 
 CREATE TABLE patients (
-  patient_id       TEXT PRIMARY KEY,
-  first_visit_date TEXT CHECK (date(first_visit_date) IS first_visit_date),  -- blank if never seen
+  patient_id       TEXT NOT NULL PRIMARY KEY,
+  first_visit_date TEXT CHECK (date(first_visit_date) IS first_visit_date),  -- first kept visit, blank if never seen
   location_id      TEXT,
   birth_year_band  TEXT                                                     -- a range, never a birth date
 );
 
 -- One row per booking. A rescheduled visit keeps its old row and gets a new one.
 CREATE TABLE appointments (
-  appointment_id TEXT PRIMARY KEY,
+  appointment_id TEXT NOT NULL PRIMARY KEY,
   patient_id     TEXT NOT NULL REFERENCES patients,
   provider_id    TEXT NOT NULL,
   location_id    TEXT NOT NULL,
@@ -25,7 +25,7 @@ CREATE TABLE appointments (
 
 -- A visit can have several charges.
 CREATE TABLE charges (
-  charge_id      TEXT PRIMARY KEY,
+  charge_id      TEXT NOT NULL PRIMARY KEY,
   appointment_id TEXT NOT NULL REFERENCES appointments,
   patient_id     TEXT NOT NULL REFERENCES patients,
   service_date   TEXT NOT NULL CHECK (date(service_date) IS service_date),
@@ -35,7 +35,7 @@ CREATE TABLE charges (
 
 -- A charge can have several payments. Refunds are negative.
 CREATE TABLE payments (
-  payment_id TEXT PRIMARY KEY,
+  payment_id TEXT NOT NULL PRIMARY KEY,
   charge_id  TEXT NOT NULL REFERENCES charges,
   paid_on    TEXT NOT NULL CHECK (date(paid_on) IS paid_on),
   payer_type TEXT NOT NULL CHECK (payer_type IN ('insurance', 'patient')),
@@ -43,22 +43,22 @@ CREATE TABLE payments (
 );
 
 CREATE TABLE leads (
-  lead_id     TEXT PRIMARY KEY,
+  lead_id     TEXT NOT NULL PRIMARY KEY,
   created_on  TEXT NOT NULL CHECK (date(created_on) IS created_on),
   source      TEXT NOT NULL,
   campaign_id TEXT,                                                         -- blank for unpaid sources
   patient_id  TEXT REFERENCES patients                                      -- blank when not matched
 );
 
--- One row per campaign per day.
+-- One row per campaign per day. run.py stops if two sources share a campaign_id.
 CREATE TABLE ad_spend (
   day           TEXT NOT NULL CHECK (date(day) IS day),
   source        TEXT NOT NULL,
   campaign_id   TEXT NOT NULL,
   campaign_name TEXT NOT NULL,
-  clicks        INTEGER NOT NULL,
-  cost          REAL NOT NULL CHECK (typeof(cost) = 'real'),
-  PRIMARY KEY (day, campaign_id)
+  clicks        INTEGER NOT NULL CHECK (typeof(clicks) = 'integer' AND clicks >= 0),
+  cost          REAL NOT NULL CHECK (typeof(cost) = 'real' AND cost >= 0),
+  PRIMARY KEY (day, source, campaign_id)
 );
 
 -- One row per new patient, with the campaign that gets the credit.
